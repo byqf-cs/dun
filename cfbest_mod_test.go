@@ -21,3 +21,14 @@ func TestParseCFBest(t *testing.T) {
 	}
 }
 
+func TestCFBestURLsOrder(t *testing.T) {
+	urls := cfBestURLs(&State{})
+	if len(urls) != 3 || urls[0] != cfDirectAPI || urls[1] != cfBestV4 || urls[2] != cfBestV4Alt {
+		t.Fatalf("默认顺序不对：%v", urls)
+	}
+	st := &State{}
+	st.CFIP.Source = "https://example.com/list.txt"
+	if u := cfBestURLs(st); len(u) != 1 || u[0] != "https://example.com/list.txt" {
+		t.Fatalf("自定义来源不对：%v", u)
+	}
+}

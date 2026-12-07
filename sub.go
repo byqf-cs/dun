@@ -21,7 +21,8 @@ import (
 const (
 	wetestV4 = "https://www.wetest.vip/page/cloudflare/address_v4.html"
 	wetestV6 = "https://www.wetest.vip/page/cloudflare/address_v6.html"
-	// 改版：IPv4 优选 IP 改从 cf-best-ip 仓库的「三网优选.txt」获取（原始地址 + jsDelivr 镜像兜底）
+	// 改版：IPv4 优选 IP 改读 txt 列表。默认顺序：cleanip 源头直拉 → cf-best-ip 仓库 → jsDelivr 镜像
+	cfDirectAPI  = "https://cleanip.io/api/cf-best-ip?format=txt"
 	cfBestV4     = "https://raw.githubusercontent.com/liaowan001/cf-best-ip/main/%E4%B8%89%E7%BD%91%E4%BC%98%E9%80%89.txt"
 	cfBestV4Alt  = "https://cdn.jsdelivr.net/gh/liaowan001/cf-best-ip@main/%E4%B8%89%E7%BD%91%E4%BC%98%E9%80%89.txt"
 	cfBestPerISP = 10 // 每个运营商最多取几个（文件已按延迟升序，取前面的就是最快的）
@@ -151,12 +152,12 @@ func parseCFBest(text string) []CFAddr {
 }
 
 // cfBestURLs 返回要拉取的优选 IP 列表地址：菜单里设了自定义来源就只用它，
-// 没设就用默认的 cf-best-ip 仓库（原始地址 + jsDelivr 镜像兜底）。
+// 没设就用默认顺序：cleanip 源头直拉（最新鲜）→ cf-best-ip 仓库存档 → jsDelivr 镜像。
 func cfBestURLs(st *State) []string {
 	if st != nil && strings.TrimSpace(st.CFIP.Source) != "" {
 		return []string{strings.TrimSpace(st.CFIP.Source)}
 	}
-	return []string{cfBestV4, cfBestV4Alt}
+	return []string{cfDirectAPI, cfBestV4, cfBestV4Alt}
 }
 
 // fetchCFBest 按 cfBestURLs 的顺序拉优选 IP，第一个成功且解析出地址的为准。

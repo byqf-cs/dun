@@ -319,7 +319,7 @@ func cfipMenu(st *State) {
 			upd = wc.Time.Local().Format("01-02 15:04")
 		}
 		fmt.Fprintf(os.Stderr, "  优选 IP 拉取：%s，%d 个，更新于 %s\n", onoff(!st.CFIP.NoWetest), len(wc.Items), upd)
-		srcDesc := "默认（cf-best-ip 仓库）"
+		srcDesc := "默认（cleanip 直拉，失败退回 cf-best-ip 仓库）"
 		if strings.TrimSpace(st.CFIP.Source) != "" {
 			srcDesc = st.CFIP.Source
 		}
@@ -377,7 +377,7 @@ func cfipMenu(st *State) {
 			st.save()
 		case 5:
 			info("优选 IP 列表地址，要 txt 格式：一行一个，形如 104.18.1.1:443#备注 | 联通 | 50ms")
-			info("直接回车（留空）= 恢复默认的 cf-best-ip 仓库")
+			info("直接回车（留空）= 恢复默认（先拉 cleanip 源头，失败退回 cf-best-ip 仓库）")
 			u := strings.TrimSpace(ask("新来源地址", st.CFIP.Source))
 			if u != "" && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
 				warn("地址要以 http:// 或 https:// 开头，没保存")
