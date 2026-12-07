@@ -318,7 +318,12 @@ func cfipMenu(st *State) {
 		if !wc.Time.IsZero() {
 			upd = wc.Time.Local().Format("01-02 15:04")
 		}
-		fmt.Fprintf(os.Stderr, "  wetest 优选 IP：%s，%d 个，更新于 %s\n", onoff(!st.CFIP.NoWetest), len(wc.Items), upd)
+		fmt.Fprintf(os.Stderr, "  优选 IP 拉取：%s，%d 个，更新于 %s\n", onoff(!st.CFIP.NoWetest), len(wc.Items), upd)
+		srcDesc := "默认（cf-best-ip 仓库）"
+		if strings.TrimSpace(st.CFIP.Source) != "" {
+			srcDesc = st.CFIP.Source
+		}
+		fmt.Fprintf(os.Stderr, "  优选 IP 来源：%s\n", srcDesc)
 		nd := len(builtinDomains)
 		if wc.Checked {
 			nd = len(wc.Domains)
@@ -327,7 +332,7 @@ func cfipMenu(st *State) {
 			onoff(!st.CFIP.NoDomains), nd, len(builtinDomains), onoff(st.CFIP.V6), len(customAddrs()))
 		fmt.Fprintf(os.Stderr, "  订阅里一共 %d 个 CF WS 节点，每 3 小时自动刷新\n", len(cfAddrs(st))+1)
 		i := choose([]string{"立即刷新", "查看全部优选地址", "添加自选地址", "清空自选地址",
-			"开关 wetest 优选 IP", "开关 内置优选域名", "开关 IPv6 优选 IP", "重置订阅地址（旧订阅失效）"}, 1)
+			"开关 优选IP拉取", "修改优选IP来源", "开关 内置优选域名", "开关 IPv6 优选 IP", "重置订阅地址（旧订阅失效）"}, 1)
 		switch i {
 		case -1:
 			return
@@ -371,13 +376,28 @@ func cfipMenu(st *State) {
 			st.CFIP.NoWetest = !st.CFIP.NoWetest
 			st.save()
 		case 5:
+			info("优选 IP 列表地址，要 txt 格式：一行一个，形如 104.18.1.1:443#备注 | 联通 | 50ms")
+			info("直接回车（留空）= 恢复默认的 cf-best-ip 仓库")
+			u := strings.TrimSpace(ask("新来源地址", st.CFIP.Source))
+			if u != "" && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+				warn("地址要以 http:// 或 https:// 开头，没保存")
+			} else {
+				st.CFIP.Source = u
+				st.save()
+				if n, err := refreshWetest(st); err != nil {
+					warn("已保存，但按新来源刷新失败：%v", err)
+				} else {
+					ok("已保存，新来源拉到 %d 个优选 IP", n)
+				}
+			}
+		case 6:
 			st.CFIP.NoDomains = !st.CFIP.NoDomains
 			st.save()
-		case 6:
+		case 7:
 			st.CFIP.V6 = !st.CFIP.V6
 			st.save()
 			refreshWetest(st)
-		case 7:
+		case 8:
 			st.Token = randLabel(16)
 			applyAll(st)
 			ok("新订阅地址：%s/sub", subBase(st))

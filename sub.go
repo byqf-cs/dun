@@ -21,6 +21,10 @@ import (
 const (
 	wetestV4 = "https://www.wetest.vip/page/cloudflare/address_v4.html"
 	wetestV6 = "https://www.wetest.vip/page/cloudflare/address_v6.html"
+	// 改版：IPv4 优选 IP 改从 cf-best-ip 仓库的「三网优选.txt」获取（原始地址 + jsDelivr 镜像兜底）
+	cfBestV4     = "https://raw.githubusercontent.com/liaowan001/cf-best-ip/main/%E4%B8%89%E7%BD%91%E4%BC%98%E9%80%89.txt"
+	cfBestV4Alt  = "https://cdn.jsdelivr.net/gh/liaowan001/cf-best-ip@main/%E4%B8%89%E7%BD%91%E4%BC%98%E9%80%89.txt"
+	cfBestPerISP = 10 // 每个运营商最多取几个（文件已按延迟升序，取前面的就是最快的）
 )
 
 // 和 yx-auto 内置的优选域名一致
@@ -110,6 +114,76 @@ var (
 	reHost = regexp.MustCompile(`^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9-]*$`)
 )
 
+var reCFBestLine = regexp.MustCompile(`^(\d{1,3}(?:\.\d{1,3}){3}):\d+#`)
+
+// parseCFBest 解析 cf-best-ip 的「三网优选.txt」：每行形如
+// 104.18.44.118:443#CleanIP优选 | 移动 | 82ms
+// 按运营商分组命名（优选-移动-01 …），同 IP 只取首次出现，每组上限 cfBestPerISP 个。
+func parseCFBest(text string) []CFAddr {
+	var res []CFAddr
+	seen := map[string]bool{}
+	count := map[string]int{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		m := reCFBestLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		ip := m[1]
+		if seen[ip] {
+			continue
+		}
+		isp := "全网"
+		for _, name := range []string{"移动", "联通", "电信"} {
+			if strings.Contains(line, name) {
+				isp = name
+				break
+			}
+		}
+		if count[isp] >= cfBestPerISP {
+			continue
+		}
+		seen[ip] = true
+		count[isp]++
+		res = append(res, CFAddr{Addr: ip, Port: 443, Name: fmt.Sprintf("优选-%s-%02d", isp, count[isp])})
+	}
+	return res
+}
+
+// cfBestURLs 返回要拉取的优选 IP 列表地址：菜单里设了自定义来源就只用它，
+// 没设就用默认的 cf-best-ip 仓库（原始地址 + jsDelivr 镜像兜底）。
+func cfBestURLs(st *State) []string {
+	if st != nil && strings.TrimSpace(st.CFIP.Source) != "" {
+		return []string{strings.TrimSpace(st.CFIP.Source)}
+	}
+	return []string{cfBestV4, cfBestV4Alt}
+}
+
+// fetchCFBest 按 cfBestURLs 的顺序拉优选 IP，第一个成功且解析出地址的为准。
+func fetchCFBest(st *State) ([]CFAddr, error) {
+	var lastErr error
+	for _, u := range cfBestURLs(st) {
+		req, _ := http.NewRequest("GET", u, nil)
+		req.Header.Set("User-Agent", "Mozilla/5.0")
+		resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			lastErr = fmt.Errorf("%s 返回 %d", u, resp.StatusCode)
+			continue
+		}
+		if items := parseCFBest(string(b)); len(items) > 0 {
+			return items, nil
+		}
+		lastErr = fmt.Errorf("%s 没解析出地址", u)
+	}
+	return nil, lastErr
+}
+
 func fetchWetest(u string) ([]CFAddr, error) {
 	req, _ := http.NewRequest("GET", u, nil)
 	req.Header.Set("User-Agent", "Mozilla/5.0")
@@ -141,7 +215,7 @@ func fetchWetest(u string) ([]CFAddr, error) {
 func refreshWetest(st *State) (int, error) {
 	c := loadWetest()
 	c.Domains, c.Checked = aliveDomains(), true
-	items, err := fetchWetest(wetestV4)
+	items, err := fetchCFBest(st)
 	if err == nil && st.CFIP.V6 {
 		if v6, e := fetchWetest(wetestV6); e == nil {
 			items = append(items, v6...)

@@ -101,9 +101,10 @@ type Disguise struct {
 
 // 零值就是默认：开 wetest、开内置域名、不要 IPv6
 type CFIPOpt struct {
-	NoWetest  bool `json:"no_wetest,omitempty"`
-	NoDomains bool `json:"no_domains,omitempty"`
-	V6        bool `json:"v6,omitempty"`
+	NoWetest  bool   `json:"no_wetest,omitempty"`
+	NoDomains bool   `json:"no_domains,omitempty"`
+	V6        bool   `json:"v6,omitempty"`
+	Source    string `json:"source,omitempty"` // 优选 IP 列表地址（txt 格式），空 = 默认 cf-best-ip 仓库
 }
 
 // 出站：WARP 或者导入的链接。Config 是 sing-box 的出站配置，WireGuard 放在 endpoints，都不带 tag
